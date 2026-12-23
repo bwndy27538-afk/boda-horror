@@ -344,11 +344,12 @@
   window.THREE = THREE;
   window.GLTFLoader = GLTFLoader;
   window.SkeletonUtils = SkeletonUtils;
+  const V = '?v=24dec-a';
   const seq = ['vendor/mqtt.min.js','src/maps.js','src/audio.js','src/world.js','src/net.js','src/game.js','src/app.js'];
   for (const f of seq) {
     await new Promise((res, rej) => {
       const sc = document.createElement('script');
-      sc.src = f; sc.onload = res; sc.onerror = () => rej(new Error('failed ' + f));
+      sc.src = f + V; sc.onload = res; sc.onerror = () => rej(new Error('failed ' + f));
       document.body.appendChild(sc);
     });
   }

@@ -525,15 +525,35 @@
       if (this.loading) { this._cb = cb; return; }
       this.loading = true;
       var self = this;
-      new root.GLTFLoader().load('assets/head.glb', function (gltf) {
+      // screaming head: CC0 bust (no plinth), kept unlit so it reads in a dark room
+      new root.GLTFLoader().load('assets/scream2.glb', function (gltf) {
         var m = gltf.scene;
-        var tex = new THREE.TextureLoader().load('assets/head_col.jpg');
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = 2;
-        self.texture = tex;
         m.updateMatrixWorld(true);
         var box = new THREE.Box3().setFromObject(m);
         var size = box.getSize(new THREE.Vector3());
+        // the bust and its display plinth are one mesh: cut every triangle below the neck
+        var cutY = box.min.y + size.y * 0.22;
+        var v = new THREE.Vector3();
+        m.traverse(function (n) {
+          if (!n.isMesh || !n.geometry) return;
+          var g = n.geometry, pos = g.attributes.position, idx = g.index;
+          n.updateMatrixWorld(true);
+          var above = new Uint8Array(pos.count);
+          for (var i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i).applyMatrix4(n.matrixWorld);
+            above[i] = v.y > cutY ? 1 : 0;
+          }
+          if (!idx) return;
+          var keep = [];
+          for (var t = 0; t < idx.count; t += 3) {
+            var a = idx.getX(t), b2 = idx.getX(t + 1), c2 = idx.getX(t + 2);
+            if (above[a] || above[b2] || above[c2]) keep.push(a, b2, c2);
+          }
+          g.setIndex(keep);
+          g.computeBoundingBox(); g.computeBoundingSphere();
+        });
+        m.updateMatrixWorld(true);
+        box.setFromObject(m); size = box.getSize(new THREE.Vector3());
         var h = size.y || 1;
         m.scale.multiplyScalar(1.0 / h);
         box.setFromObject(m);
@@ -542,22 +562,10 @@
         m.traverse(function (n) {
           if (!n.isMesh) return;
           n.frustumCulled = false;
-          n.material = n.material.clone();
-          var map = n.material.map;
-          // unlit, dim face: reads in the dark and cannot be blown out by the flashlight
-          n.material = new THREE.MeshBasicMaterial({ map: map || tex, color: 0x3a3a3a, fog: false });
-          n.material.roughness = 0.9;
-          n.material.metalness = 0.0;
+          var map = n.material && n.material.map;
+          // unlit: a screaming face that cannot be blown out by the flashlight
+          n.material = new THREE.MeshBasicMaterial({ map: map || null, color: map ? 0x8d8d8d : 0x6a5a52, fog: false });
         });
-        // the scan has closed eyes: wear it as a black shape with burning eyes instead
-        var eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2a18 });
-        [-1, 1].forEach(function (sx) {
-          var e = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), eyeMat);
-          e.position.set(sx * 0.078, 0.085, 0.372);
-          e.frustumCulled = false;
-          m.add(e);
-        });
-
         self.baseScale = m.scale.x;
         self.mesh = m; self.ready = true; self.loading = false;
         if (self._cb) self._cb();
