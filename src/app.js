@@ -361,6 +361,7 @@
       game.myId = 'guest'; game.otherId = 'host';
     } else {
       game.remoteName = net.otherName || 'صاحبك';
+      game.remoteChar = net.otherChar || 'doctor';
       game.myId = 'host'; game.otherId = 'guest';
     }
     game.startMatch(mapId, seed, role);

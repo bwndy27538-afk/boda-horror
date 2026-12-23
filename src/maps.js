@@ -90,6 +90,15 @@
     ghostSpawns: [[16, 13], [27, 6], [17, 19]],
     device: [16, 14],
     exit: [28, 20],
+    // co-op puzzle: the code is split, the crawl gap only the runner fits through,
+    // and the gate to the chapel needs both levers held at the same moment
+    puzzle: {
+      crawl: [12, 21],       // the only way into the morgue
+      clueA: [4, 20],        // morgue wall plate: first two digits
+      clueB: [20, 19],       // boiler room alcove: last two digits
+      levers: [[4, 3], [24, 3]],
+      gate: [28, 16]
+    },
     lockers: [[2, 7], [7, 7], [13, 6], [23, 7], [30, 7], [2, 15], [11, 16], [25, 15], [3, 21], [16, 21], [31, 21], [13, 2], [24, 2]],
     palette: {
       wall: 0x39423a, wallTex: 'tile',

@@ -517,6 +517,57 @@
   }
 
 
+  /* ---------------- half-skull head for the chaser lunge (CC0 scan prop) ---------------- */
+  var Skull = {
+    proto: null, ready: false, loading: false,
+    load: function (cb) {
+      if (this.ready) { cb && cb(); return; }
+      if (this.loading) { this._cb = cb; return; }
+      this.loading = true;
+      var self = this;
+      new root.GLTFLoader().load('assets/rot.glb', function (gltf) {
+        var m = gltf.scene;
+        m.updateMatrixWorld(true);
+        var box = new THREE.Box3().setFromObject(m);
+        var size = box.getSize(new THREE.Vector3());
+        var h = size.y || 1;
+        m.scale.multiplyScalar(1 / h);
+        box.setFromObject(m);
+        var c = box.getCenter(new THREE.Vector3());
+        m.position.sub(c);
+        m.traverse(function (n) {
+          if (!n.isMesh) return;
+          n.frustumCulled = false;
+          var map = n.material && n.material.map;
+          if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 2; }
+          // bone, lit by the torch only: kill the glossy white standard material
+          // unlit on purpose: the torch at 1.5 m clips any lit material to white, and the scan's own shading is the face
+          n.material = new THREE.MeshBasicMaterial({ map: map || null, color: map ? 0x8f8677 : 0x8f8677, fog: false });
+        });
+        var holder = new THREE.Group();
+        holder.add(m);
+        self.proto = holder;
+        self.ready = true; self.loading = false;
+        if (self._cb) self._cb();
+        cb && cb();
+      }, undefined, function (e) {
+        console.warn('skull load failed', e);
+        self.loading = false;
+        cb && cb(e);
+      });
+    },
+    attach: function (parent, height, turn, y) {
+      if (!this.proto || !parent || parent.userData.skull) return;
+      var m = (root.SkeletonUtils && root.SkeletonUtils.clone) ? root.SkeletonUtils.clone(this.proto) : this.proto.clone();
+      m.scale.setScalar(height || 0.30);
+      m.position.set(0, y || 1.55, 0.03);
+      m.rotation.y = turn || 0;
+      m.traverse(function (n) { if (n.isMesh) { n.frustumCulled = false; n.renderOrder = 5; } });
+      parent.add(m);
+      parent.userData.skull = m;
+    }
+  };
+
   /* ---------------- real head for the jump scare (licensed scan) ---------------- */
   var Head = {
     mesh: null, ready: false, loading: false,
@@ -766,10 +817,65 @@
       doors.push({ id: 'door' + i, mesh: d, closed: false, pos: new THREE.Vector3(dp.x, 1.2, dp.z), cell: dc });
     });
 
+    /* ---- co-op puzzle props (maps that define mapDef.puzzle) ---- */
+    var puzzle = null, gate = null;
+    if (mapDef.puzzle) {
+      var P = mapDef.puzzle;
+      puzzle = { crawl: P.crawl, levers: [], clueA: P.clueA, clueB: P.clueB };
+      var cw = c2w(P.crawl);
+      var gap = new THREE.Group();
+      var hole = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 0.2), new THREE.MeshBasicMaterial({ color: 0x04050a }));
+      hole.position.y = 0.45; gap.add(hole);
+      var lintel = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.0, 0.26), new THREE.MeshLambertMaterial({ color: 0x39423a, map: makeTex('tile') }));
+      lintel.position.y = 1.9; gap.add(lintel);
+      gap.position.set(cw.x, 0, cw.z);
+      gap.rotation.y = Math.PI / 2;
+      worldGroup.add(gap);
+      var cluePlate = function (cell, color, id, label) {
+        var wp2 = c2w(cell);
+        var g3 = new THREE.Group();
+        var plate = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.46, 0.07), new THREE.MeshBasicMaterial({ color: color }));
+        plate.position.y = 1.5; g3.add(plate);
+        var frame = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.58, 0.04), new THREE.MeshLambertMaterial({ color: 0x2a2f2b, map: makeTex('metal') }));
+        frame.position.set(0, 1.5, -0.03); g3.add(frame);
+        g3.position.set(wp2.x, 0, wp2.z);
+        worldGroup.add(g3);
+        interactables.push({ id: id, type: id, pos: new THREE.Vector3(wp2.x, 1.5, wp2.z), mesh: g3, label: label, plate: plate });
+      };
+      cluePlate(P.clueA, 0x9fe8ff, 'clueA', 'بص على اللوحة');
+      cluePlate(P.clueB, 0xffcf6b, 'clueB', 'بص على اللوحة');
+      P.levers.forEach(function (lc, i) {
+        var lw = c2w(lc);
+        var lg = new THREE.Group();
+        var lbase = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 0.4), new THREE.MeshLambertMaterial({ color: 0x4b4f52, map: makeTex('metal') }));
+        lbase.position.y = 0.55; lg.add(lbase);
+        var handle = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.85, 0.1), new THREE.MeshLambertMaterial({ color: 0x8a2f22 }));
+        handle.position.set(0, 1.35, 0); lg.add(handle);
+        var knob = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3a2a }));
+        knob.position.set(0, 1.75, 0); lg.add(knob);
+        lg.position.set(lw.x, 0, lw.z);
+        worldGroup.add(lg);
+        var lo = { id: 'lever' + i, type: 'lever', pos: new THREE.Vector3(lw.x, 1.2, lw.z), mesh: lg, label: 'اسحب الرافعة', handle: handle, knob: knob, held: false, idx: i + 1 };
+        interactables.push(lo); puzzle.levers.push(lo);
+      });
+      var gw = c2w(P.gate);
+      var gg = new THREE.Group();
+      for (var b2 = -2; b2 <= 2; b2++) {
+        var bar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.7, 0.12), new THREE.MeshLambertMaterial({ color: 0x5a5f63, map: makeTex('metal') }));
+        bar.position.set(b2 * 0.5, 1.35, 0); gg.add(bar);
+      }
+      var railTop = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 0.12), new THREE.MeshLambertMaterial({ color: 0x5a5f63, map: makeTex('metal') }));
+      railTop.position.y = 2.6; gg.add(railTop);
+      gg.position.set(gw.x, 0, gw.z);
+      worldGroup.add(gg);
+      gate = { cell: P.gate, mesh: gg, open: false };
+    }
+
     return {
       grid: grid, scene: scene, group: worldGroup, mapDef: mapDef, palette: pal,
       W: W, H: H, CELL: CELL, WALL_H: WALL_H,
       interactables: interactables, lockers: lockers, doors: doors, lamps: lamps,
+      puzzle: puzzle, gate: gate,
       c2w: c2w, seed: seed, propMeta: propMeta
     };
   }
@@ -780,6 +886,7 @@
     buildHumanoid: buildHumanoid,
     buildEnemy: buildEnemy,
     Characters: Characters,
+    Skull: Skull,
     Head: Head,
     buildGhostMesh: buildGhostMesh,
     makeTex: makeTex

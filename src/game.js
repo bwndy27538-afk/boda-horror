@@ -51,7 +51,7 @@
       battery: 100, sanity: 100, hp: 1, down: false, moving: false, hiding: null,
       noise: 0, stepTimer: 0, bob: 0, reviveT: 0, holdT: 0
     };
-    this.obj = { total: 5, collected: 0, inserted: 0, powered: false, exitOpen: false, carry: null };
+    this.obj = { total: 5, collected: 0, inserted: 0, powered: false, exitOpen: false, carry: null, codeOk: false, gateOpen: false };
     this.input = { mx: 0, mz: 0, ldx: 0, ldy: 0, sprint: false };
     this.settings = { sens: 1.0, quality: 1, master: 0.9, music: 0.5 };
     this.fear = 0;
@@ -75,10 +75,17 @@
     this.role = role; // 'host' | 'guest' | 'solo'
     this.mapId = mapId;
     this.seed = seed;
+    // the code is the same on both phones because both build the level from the same seed
+    var cd = function (n) { return ('0' + n).slice(-2); };
+    this.codeA = cd(((seed * 37 + 11) % 90) + 10);
+    this.codeB = cd(((seed * 91 + 7) % 90) + 10);
+    this.code = this.codeA + this.codeB;
+    this._digits = {};
+    this._levers = { 1: false, 2: false };
     this.state = 'playing';
     this.clock = 0;
     this.events = [];
-    this.obj = { total: 5, collected: 0, inserted: 0, powered: false, exitOpen: false, carry: null };
+    this.obj = { total: 5, collected: 0, inserted: 0, powered: false, exitOpen: false, carry: null, codeOk: false, gateOpen: false };
     this.local.battery = 100; this.local.sanity = 100; this.local.down = false; this.local.hp = this.charDef.hp;
     this.local.hide = false; this.local.hiding = null; this.local.flash = true;
 
@@ -156,6 +163,15 @@
     var cx = Math.floor(x / c), cz = Math.floor(z / c);
     if (cx < 0 || cz < 0 || cx >= g.w || cz >= g.h) return true;
     if (!Maps.walkable(g, cx, cz)) return true;
+    // co-op puzzle colliders: the crawl gap only the runner fits through, and the gate
+    var pz = this.level && this.level.puzzle;
+    if (pz) {
+      var mine = this.charDef && this.charDef.id;
+      var crawlBlocked = mine !== 'runner' && this.role !== 'solo' && this.remoteChar === 'runner';
+      if (crawlBlocked && cx === pz.crawl[0] && cz === pz.crawl[1]) return true;
+      var gt = this.level.gate;
+      if (gt && !gt.open && cx === gt.cell[0] && cz === gt.cell[1]) return true;
+    }
     // closed doors block
     for (var i = 0; i < this.level.doors.length; i++) {
       var d = this.level.doors[i];
@@ -369,7 +385,7 @@
     this.lungeMesh = null;
     var buildLunge = function () {
       if (self.lungeMeshes.length) return;
-      [0x767c72, 0x5d5851, 0x4a403a].forEach(function (tint) {
+      [0x3c3b37, 0x33322f, 0x2b2a27].forEach(function (tint) {
         var m = World.Characters.spawn({ tint: tint });
         if (!m) return;
         m.visible = false;
@@ -378,8 +394,12 @@
         self.lungeMeshes.push(m);
       });
     };
+    var attachSkull = function () {
+      self.lungeMeshes.forEach(function (m) { World.Skull.attach(m, 0.52, 0, 1.55); });
+    };
     buildLunge();
     if (!this.lungeMeshes.length) World.Characters.load(buildLunge);
+    if (World.Skull.ready) attachSkull(); else World.Skull.load(attachSkull);
     if (this.camera) {
       this.lungeLight = new THREE.PointLight(0xa9b7c6, 0, 6, 2);
       this.lungeLight.position.set(0, 0.1, 0.1);
@@ -472,7 +492,7 @@
     if (this.flashlight) {
       var on = this.local.flash && this.local.battery > 0;
       var flick = (Math.sin(t * 88 + this.headPhase) > 0.1) ? 1 : 0.04;
-      this.flashlight.intensity = on ? 55 * flick : 0;
+      this.flashlight.intensity = on ? 20 * flick : 0;
     }
     if (this.headT <= 0) {
       if (m) m.visible = false;
@@ -768,6 +788,9 @@
       this.audio.door(0);
       return;
     }
+    if (o.type === 'clueA') { this.seeDigits('A'); return; }
+    if (o.type === 'clueB') { this.seeDigits('B'); return; }
+    if (o.type === 'lever') { this.pullLever(o); return; }
     if (o.type === 'item') {
       if (this.obj.carry) { this.ui.toast('ماسك حاجة بالفعل — ركّبها في المولّد الأول'); return; }
       this.audio.pickup();
@@ -776,6 +799,7 @@
       return;
     }
     if (o.type === 'device') {
+      if (!this.obj.codeOk) { this.openKeypad(); return; }
       if (!this.obj.carry) { this.ui.toast('محتاج ' + this.level.palette.itemName + ' الأول'); return; }
       if (this.role === 'guest') { this.net.send({ t: 'act', k: 'insert' }); }
       else { this.hostInsert(this.myId); }
@@ -804,6 +828,126 @@
       if (this.role === 'guest') this.net.send({ t: 'act', k: 'exit' });
       else this.hostTryExit();
       return;
+    }
+  };
+
+  /* ---------------- co-op puzzle ---------------- */
+  Game.prototype.seeDigits = function (which) {
+    var mine = this.charDef && this.charDef.id;
+    var partnerRunner = this.role !== 'solo' && this.remoteChar === 'runner';
+    if (which === 'A') {
+      if (mine !== 'runner') { this.ui.toast('الفتحة دي ضيقة — لازم الهربان يزحف جوّا'); return; }
+      this._digits.A = this.codeA;
+      this.ui.toast('أول رقمين: ' + this.codeA.split('').join(' '));
+    } else {
+      if (mine === 'runner' && partnerRunner) { this.ui.toast('مش شايف حاجة في الضلمة — خلي اللي معاه الكشاف يقراها'); return; }
+      this._digits.B = this.codeB;
+      this.ui.toast('آخر رقمين: ' + this.codeB.split('').join(' '));
+    }
+    this.showDigits();
+  };
+
+  Game.prototype.showDigits = function () {
+    var d = this._digits || {};
+    var el = document.getElementById('codeLine');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'codeLine';
+      el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:40;font:600 13px/1.4 ui-monospace,monospace;color:#9fe8ff;background:rgba(0,0,0,.62);padding:4px 10px;border-radius:6px;pointer-events:none;letter-spacing:3px;display:none';
+      document.body.appendChild(el);
+    }
+    if (!d.A && !d.B) { el.style.display = 'none'; return; }
+    var half = function (v) { return v ? v.split('').join(' ') : '_ _'; };
+    el.textContent = 'الكود ' + half(d.A) + '  ' + half(d.B);
+    el.style.display = 'block';
+  };
+
+  Game.prototype.openKeypad = function () {
+    var self = this;
+    if (this._kp) { this._kp.style.display = 'flex'; this._kpEntry = ''; this._kpVal.textContent = '_ _ _ _'; return; }
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.75)';
+    var box = document.createElement('div');
+    box.style.cssText = 'position:relative;background:#10161b;border:1px solid #2c3a44;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;align-items:center';
+    var title = document.createElement('div');
+    title.textContent = 'كود المولّد';
+    title.style.cssText = 'color:#cfd8de;font-size:13px';
+    var val = document.createElement('div');
+    val.style.cssText = 'font:700 24px/1 ui-monospace,monospace;letter-spacing:12px;color:#9fe8ff;padding:2px 0 4px';
+    val.textContent = '_ _ _ _';
+    var grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,60px);gap:7px;direction:ltr';
+    var mk = function (t) {
+      var b = document.createElement('button');
+      b.textContent = t;
+      b.style.cssText = 'height:46px;border-radius:11px;border:1px solid #33424d;background:#1b242b;color:#e7eef3;font-size:19px;font-weight:700';
+      b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); self.kpPress(t); });
+      return b;
+    };
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'OK'].forEach(function (t) { grid.appendChild(mk(t)); });
+    var close = document.createElement('button');
+    close.textContent = '×';
+    close.style.cssText = 'position:absolute;top:8px;right:12px;background:none;border:0;color:#8d9aa4;font-size:22px';
+    close.addEventListener('click', function (e) { e.preventDefault(); self.closeKeypad(); });
+    box.appendChild(close); box.appendChild(title); box.appendChild(val); box.appendChild(grid);
+    wrap.appendChild(box);
+    document.body.appendChild(wrap);
+    this._kp = wrap; this._kpVal = val; this._kpEntry = '';
+  };
+
+  Game.prototype.closeKeypad = function () { if (this._kp) this._kp.style.display = 'none'; };
+
+  Game.prototype.kpPress = function (t) {
+    if (t === 'C') { this._kpEntry = ''; }
+    else if (t === 'OK') { this.submitCode(); return; }
+    else if (this._kpEntry.length < 4) { this._kpEntry += t; }
+    var pad = this._kpEntry.split('').join(' ');
+    for (var i = this._kpEntry.length; i < 4; i++) pad += ' _';
+    this._kpVal.textContent = pad;
+    if (this._kpEntry.length === 4) this.submitCode();
+  };
+
+  Game.prototype.submitCode = function () {
+    var code = this._kpEntry || '';
+    if (code === this.code) {
+      if (this.role === 'guest') this.net.send({ t: 'act', k: 'code' });
+      else this.hostCode();
+      this.closeKeypad();
+      this.ui.toast('المولّد اتفتح — هات الفيوزات');
+    } else {
+      this._kpEntry = '';
+      this._kpVal.textContent = '_ _ _ _';
+      this.ui.toast('الكود غلط');
+    }
+  };
+
+  Game.prototype.hostCode = function () {
+    if (this.obj.codeOk) return;
+    this.obj.codeOk = true;
+    this.pushEvent({ k: 'code' });
+    this.ui.toast('المولّد اتفتح');
+  };
+
+  Game.prototype.pullLever = function (o) {
+    o.held = !o.held;
+    if (o.handle) o.handle.rotation.x = o.held ? -0.7 : 0;
+    if (o.knob) o.knob.material.color.setHex(o.held ? 0x39ff88 : 0xff3a2a);
+    this.audio.door(0);
+    this.ui.toast(o.held ? 'ماسك الرافعة — استنى صاحبك يمسك التانية' : 'سيبت الرافعة');
+    if (this.role === 'guest') this.net.send({ t: 'act', k: 'lever', id: o.idx, on: o.held });
+    else this.hostLever(o.idx, o.held);
+  };
+
+  Game.prototype.hostLever = function (idx, on) {
+    if (!this._levers) this._levers = { 1: false, 2: false };
+    this._levers[idx] = !!on;
+    if (this._levers[1] && this._levers[2] && this.level.gate && !this.level.gate.open) {
+      this.level.gate.open = true;
+      this.level.gate.mesh.visible = false;
+      this.obj.gateOpen = true;
+      this.pushEvent({ k: 'gate' });
+      this.audio.door(0);
+      this.ui.toast('البوابة فتحت — ده طريق البوابة');
     }
   };
 
@@ -878,7 +1022,7 @@
     this.level.doors.forEach(function (d) { if (d.closed) doors.push(d.id); });
     this.net.send({
       t: 'state', p: p, gh: gh, taken: taken, doors: doors, ts: Date.now(),
-      o: { c: this.obj.collected, i: this.obj.inserted, t: this.obj.total, p: this.obj.powered, e: this.obj.exitOpen },
+      o: { c: this.obj.collected, i: this.obj.inserted, t: this.obj.total, p: this.obj.powered, e: this.obj.exitOpen, k: this.obj.codeOk, g: this.obj.gateOpen },
       ev: this.events
     });
     this.events = [];
@@ -899,6 +1043,11 @@
     this.remote.down = !!host.d;
     this.obj.collected = m.o.c; this.obj.inserted = m.o.i; this.obj.total = m.o.t;
     this.obj.powered = m.o.p; this.obj.exitOpen = m.o.e;
+    this.obj.codeOk = !!m.o.k;
+    if (m.o.g && this.level.gate && !this.level.gate.open) {
+      this.level.gate.open = true; this.level.gate.mesh.visible = false; this.obj.gateOpen = true;
+      this.ui.toast('البوابة فتحت — ده طريق البوابة');
+    }
     this.ui.setObjective(m.o.i, m.o.t, this.level.palette.itemName);
     (m.gh || []).forEach(function (gs) {
       var gh = self.ghosts.filter(function (x) { return x.id === gs.i; })[0];
@@ -936,6 +1085,8 @@
       else if (m.k === 'insert') this.hostInsert(this.otherId);
       else if (m.k === 'revive') this.hostRevive(this.otherId);
       else if (m.k === 'exit') this.hostTryExit();
+      else if (m.k === 'code') this.hostCode();
+      else if (m.k === 'lever') this.hostLever(m.id, m.on);
       else if (m.k === 'door') {
         var d = this.level.doors.filter(function (x) { return x.id === m.id; })[0];
         if (d) { d.closed = !d.closed; d.mesh.rotation.y = d.closed ? Math.PI / 2 : 0; this.audio.door(0); }
