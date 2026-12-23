@@ -290,7 +290,6 @@
 
 <!-- HUD -->
 <div id="vig"></div>
-<div id="faceScare"><canvas id="faceCanvas" width="512" height="512"></canvas></div>
 
 <div id="hud">
   <div id="topbar">
@@ -344,7 +343,7 @@
   window.THREE = THREE;
   window.GLTFLoader = GLTFLoader;
   window.SkeletonUtils = SkeletonUtils;
-  const V = '?v=24dec-c';
+  const V = '?v=24dec-e';
   const seq = ['vendor/mqtt.min.js','src/maps.js','src/audio.js','src/world.js','src/net.js','src/game.js','src/app.js'];
   for (const f of seq) {
     await new Promise((res, rej) => {

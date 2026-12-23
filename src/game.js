@@ -360,24 +360,33 @@
   Game.prototype.initScares = function () {
     this.scare = { last: -30, quiet: 0, count: 0 };
     this.shake = 0;
-    this.faceEl = document.getElementById('faceScare');
     this.vigEl = document.getElementById('vig');
-    var fc = document.getElementById('faceCanvas');
-    if (fc) this.drawFace(fc);
-    this.scareHead = null;
     this.headT = 0;
     this.headPhase = 0;
     var self = this;
-    var attachHead = function () {
-      if (!World.Head.mesh || !self.camera || self.scareHead) return;
-      var h = World.Head.mesh;
-      h.visible = false;
-      h.renderOrder = 999;
-      self.camera.add(h);
-      if (self.scene) self.scene.add(self.camera);
-      self.scareHead = h;
+    // the jump scare is a chaser's silhouette hitting the camera, not a face card
+    this.lungeMeshes = [];
+    this.lungeMesh = null;
+    var buildLunge = function () {
+      if (self.lungeMeshes.length) return;
+      [0x767c72, 0x5d5851, 0x4a403a].forEach(function (tint) {
+        var m = World.Characters.spawn({ tint: tint });
+        if (!m) return;
+        m.visible = false;
+        m.traverse(function (n) { if (n.isMesh) n.frustumCulled = false; });
+        self.scene.add(m);
+        self.lungeMeshes.push(m);
+      });
     };
-    if (World.Head.ready) attachHead(); else World.Head.load(attachHead);
+    buildLunge();
+    if (!this.lungeMeshes.length) World.Characters.load(buildLunge);
+    if (this.camera) {
+      this.lungeLight = new THREE.PointLight(0xa9b7c6, 0, 6, 2);
+      this.lungeLight.position.set(0, 0.1, 0.1);
+      this.camera.add(this.lungeLight);
+      this.scene.add(this.camera);
+    }
+    this.lungeBase = 1;
     this.edgeMesh = World.buildEnemy('flayed');
     this.edgeMesh.visible = false;
     this.scene.add(this.edgeMesh);
@@ -426,57 +435,51 @@
 
   Game.prototype.faceLunge = function (strength) {
     this.audio.lunge();
-    this.shake = 0.9;
-    this.local.sanity = Math.max(0, this.local.sanity - 7);
-    // real scanned head rushing the camera beats a drawn face
-    if (this.scareHead) {
-      this.headT = 0.85;
-      this.headPhase = Math.random() * 6.28;
-      this.scareHead.visible = true;
-      this.scareHead.position.set(0, 0, -1.95);
-      this.scareHead.scale.setScalar((World.Head.baseScale || 1) * 0.32);
-      this.scareHead.rotation.set(0, 0, 0);
-      if (!this.headLight) {
-        this.headLight = new THREE.PointLight(0xffe0c8, 0.35, 3, 2);
-        this.headLight.position.set(0, 0.15, 0.25);
-        this.camera.add(this.headLight);
-      }
-      this.headLight.visible = true;
-      if (this.vigEl) this.vigEl.classList.add('on');
+    this.shake = 1.05;
+    this.local.sanity = Math.max(0, this.local.sanity - 8);
+    if (!this.lungeMeshes || !this.lungeMeshes.length) return;
+    var pick = this.lungeMeshes[Math.floor(Math.random() * this.lungeMeshes.length)];
+    this.lungeMeshes.forEach(function (m) { m.visible = false; });
+    this.lungeMesh = pick;
+    pick.visible = true;
+    pick.rotation.set(0, this.local.ry + Math.PI, 0);
+    if (World.Characters.setState) World.Characters.setState(pick, 'run', 1.1);
+    this.headT = 0.95;
+    this.headPhase = Math.random() * 6.28;
+    if (this.lungeLight) this.lungeLight.intensity = 0.32;
+    if (this.vigEl) {
+      this.vigEl.classList.add('on');
+      var self = this;
       clearTimeout(this._vigT);
-      this._vigT = setTimeout(function () { var v = document.getElementById('vig'); if (v) v.classList.remove('on'); }, 900);
-      return;
+      this._vigT = setTimeout(function () { var v = document.getElementById('vig'); if (v) v.classList.remove('on'); }, 950);
     }
-    if (!this.faceEl) return;
-    var self = this;
-    this.faceEl.classList.remove('on');
-    void this.faceEl.offsetWidth;
-    this.faceEl.style.setProperty('--lunge', String(strength || 1));
-    this.faceEl.classList.add('on');
-    this.audio.lunge();
-    this.shake = 0.9;
-    this.local.sanity = Math.max(0, this.local.sanity - 7);
-    clearTimeout(this._faceT);
-    this._faceT = setTimeout(function () { self.faceEl.classList.remove('on'); }, 900);
   };
 
-
   Game.prototype.updateHead = function (dt) {
-    if (!this.scareHead || this.headT <= 0) return;
+    var m = this.lungeMesh;
+    if (this.headT <= 0) return;
     this.headT -= dt;
-    var t = Math.min(1, 1 - Math.max(0, this.headT) / 0.85);
-    var ease = 1 - Math.pow(1 - t, 2.4);
-    var h = this.scareHead;
-    h.position.z = -1.95 + ease * 1.18;
-    h.position.y = 0.03 + Math.sin(t * 27 + this.headPhase) * 0.02 * (1 - t);
-    h.position.x = Math.sin(t * 19 + this.headPhase) * 0.035 * (1 - t);
-    h.scale.setScalar((World.Head.baseScale || 1) * (0.32 + ease * 0.63));
-    h.rotation.y = Math.sin(t * 12 + this.headPhase) * 0.2;
-    h.rotation.z = Math.sin(t * 8 + this.headPhase) * 0.14;
-    h.rotation.x = -0.06 + Math.sin(t * 15 + this.headPhase) * 0.05;
-    var fl = 0.55 + Math.abs(Math.sin(t * 38 + this.headPhase)) * 0.5;
-    h.traverse(function (n) { if (n.isMesh && n.material) n.material.emissiveIntensity = fl; });
-    if (this.headT <= 0) { h.visible = false; if (this.headLight) this.headLight.visible = false; }
+    var t = Math.min(1, 1 - Math.max(0, this.headT) / 0.95);
+    var ease = 1 - Math.pow(1 - t, 3);
+    var L = this.local;
+    if (m) {
+      var d = 4.2 - ease * 2.4;                        // 4.2 m out of the dark -> 1.8 m away: a body, not a box in his face
+      m.position.set(L.x - Math.sin(L.ry) * d, 0, L.z - Math.cos(L.ry) * d);
+      m.rotation.set(-0.10 * ease, L.ry + Math.PI, 0);   // coming at him, not running away
+      m.scale.setScalar(1.0 + ease * 0.16);
+    }
+    // the torch dies as it arrives, then stutters
+    if (this.flashlight) {
+      var on = this.local.flash && this.local.battery > 0;
+      var flick = (Math.sin(t * 88 + this.headPhase) > 0.1) ? 1 : 0.04;
+      this.flashlight.intensity = on ? 55 * flick : 0;
+    }
+    if (this.headT <= 0) {
+      if (m) m.visible = false;
+      this.lungeMesh = null;
+      if (this.lungeLight) this.lungeLight.intensity = 0;
+      if (this.flashlight && this.local.flash && this.local.battery > 0) this.flashlight.intensity = 55;
+    }
   };
 
   Game.prototype.spawnEdgeFigure = function () {
