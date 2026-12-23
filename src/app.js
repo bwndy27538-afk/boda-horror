@@ -660,6 +660,7 @@
   var playBtn = $('btnPlay'), soloBtn = $('btnSolo');
   var label = playBtn.textContent;
   playBtn.disabled = true; soloBtn.disabled = true; playBtn.textContent = 'بيجهّز الشخصيات...';
+  World.Head.load(function () {});
   World.Characters.load(function () {
     playBtn.disabled = false; soloBtn.disabled = false; playBtn.textContent = label;
     if (preview.scene) setPreviewChar(state.char);

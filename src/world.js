@@ -408,6 +408,60 @@
     }
   }
 
+
+  /* ---------------- real head for the jump scare (licensed scan) ---------------- */
+  var Head = {
+    mesh: null, ready: false, loading: false,
+    load: function (cb) {
+      if (this.ready) { cb && cb(); return; }
+      if (this.loading) { this._cb = cb; return; }
+      this.loading = true;
+      var self = this;
+      new root.GLTFLoader().load('assets/head.glb', function (gltf) {
+        var m = gltf.scene;
+        var tex = new THREE.TextureLoader().load('assets/head_col.jpg');
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 2;
+        self.texture = tex;
+        m.updateMatrixWorld(true);
+        var box = new THREE.Box3().setFromObject(m);
+        var size = box.getSize(new THREE.Vector3());
+        var h = size.y || 1;
+        m.scale.multiplyScalar(1.0 / h);
+        box.setFromObject(m);
+        var c = box.getCenter(new THREE.Vector3());
+        m.position.sub(c);
+        m.traverse(function (n) {
+          if (!n.isMesh) return;
+          n.frustumCulled = false;
+          n.material = n.material.clone();
+          var map = n.material.map;
+          // unlit, dim face: reads in the dark and cannot be blown out by the flashlight
+          n.material = new THREE.MeshBasicMaterial({ map: map || tex, color: 0x3a3a3a, fog: false });
+          n.material.roughness = 0.9;
+          n.material.metalness = 0.0;
+        });
+        // the scan has closed eyes: wear it as a black shape with burning eyes instead
+        var eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2a18 });
+        [-1, 1].forEach(function (sx) {
+          var e = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), eyeMat);
+          e.position.set(sx * 0.078, 0.085, 0.372);
+          e.frustumCulled = false;
+          m.add(e);
+        });
+
+        self.baseScale = m.scale.x;
+        self.mesh = m; self.ready = true; self.loading = false;
+        if (self._cb) self._cb();
+        cb && cb();
+      }, undefined, function (e) {
+        console.warn('head load failed', e);
+        self.loading = false;
+        cb && cb(e);
+      });
+    }
+  };
+
   /* ---------------- world build ---------------- */
   function buildLevel(mapDef, seed) {
     var pal = mapDef.palette;
@@ -606,6 +660,7 @@
     buildHumanoid: buildHumanoid,
     buildEnemy: buildEnemy,
     Characters: Characters,
+    Head: Head,
     buildGhostMesh: buildGhostMesh,
     makeTex: makeTex
   };

@@ -158,6 +158,9 @@
     #scr-name input{padding:7px 10px;font-size:14px}
     #scr-menu .card{padding:10px}
   }
+  #vig{position:fixed;inset:0;z-index:56;pointer-events:none;opacity:0;transition:opacity .12s linear;
+    background:radial-gradient(circle at 50% 46%, rgba(0,0,0,0) 26%, rgba(0,0,0,.55) 55%, rgba(0,0,0,.95) 82%)}
+  #vig.on{opacity:1}
 </style>
 </head>
 <body>
@@ -285,6 +288,7 @@
 </div>
 
 <!-- HUD -->
+<div id="vig"></div>
 <div id="faceScare"><canvas id="faceCanvas" width="512" height="512"></canvas></div>
 
 <div id="hud">
