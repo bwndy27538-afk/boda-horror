@@ -295,7 +295,8 @@
       this.loading = true;
       var self = this;
       var loader = new root.GLTFLoader();
-      var files = { m: 'assets/soldier.glb', f: 'assets/michelle.glb' };
+      // one real rig for everyone: michelle.glb collapses under this rig's bone scale
+      var files = { m: 'assets/soldier.glb' };
       var pending = Object.keys(files).length;
       Object.keys(files).forEach(function (key) {
         loader.load(files[key], function (gltf) {
@@ -342,6 +343,7 @@
       });
       // our own creature proportions, built on the real skeleton (bone scale survives the animation)
       if (opts.shape) applyShape(obj, opts.shape);
+      if (opts.gear) attachGear(obj, opts.gear);
       var mixer = new THREE.AnimationMixer(obj);
       var acts = {};
       ['Idle', 'Walk', 'Run'].forEach(function (name) {
@@ -360,6 +362,7 @@
       if (lowest === 1e9) lowest = 0;
       obj.position.y -= lowest;
       var holder = new THREE.Group();
+      if (opts.scale) holder.scale.setScalar(opts.scale);
       holder.add(obj);
       holder.userData.mixer = mixer;
       holder.userData.acts = acts;
@@ -380,6 +383,111 @@
       acts[want].timeScale = timeScale || 1;
     }
   };
+
+
+  /* ---------------- class gear, built on the real rig ---------------- */
+  function findBone(obj, re) {
+    var out = null;
+    obj.traverse(function (n) {
+      if (!out && n.isBone && re.test(n.name)) out = n;
+    });
+    return out;
+  }
+
+  function mat(color, emissive, ei) {
+    var m = new THREE.MeshLambertMaterial({ color: color });
+    if (emissive) { m.emissive = new THREE.Color(emissive); m.emissiveIntensity = ei === undefined ? 1 : ei; }
+    return m;
+  }
+
+  function makeGear(kind) {
+    var g = new THREE.Group();
+    if (kind === 'lamp') {
+      // hard hat with a live head lamp
+      var hat = new THREE.Mesh(new THREE.SphereGeometry(0.128, 14, 10, 0, 6.283, 0, 1.15), mat(0xf2c14a));
+      hat.position.set(0, 0.205, 0.0);
+      hat.scale.set(1.02, 0.9, 1.06);
+      var brim = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.016, 16), mat(0xd9a832));
+      brim.position.set(0, 0.192, 0.01);
+      var lens = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.028, 12), mat(0xfff3c4, 0xffe9a8, 1.6));
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(0, 0.215, 0.125);
+      g.add(hat); g.add(brim); g.add(lens);
+    } else if (kind === 'doctor') {
+      // surgical mask and a pale coat collar
+      var mask = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.115, 0.055), mat(0xe8eef0));
+      mask.position.set(0, 0.055, 0.115);
+      mask.rotation.x = -0.12;
+      var strap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.016, 0.02), mat(0xcfd8db));
+      strap.position.set(0, 0.1, 0.1);
+      var cap = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 8, 0, 6.283, 0, 1.0), mat(0xe8eef0));
+      cap.position.set(0, 0.21, 0);
+      g.add(mask); g.add(strap); g.add(cap);
+    } else if (kind === 'runner') {
+      // hood pulled up, plus a shoulder strap that catches the light
+      var cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.235, 0.34, 16, 1, true, 0.62, 5.04), mat(0x243026));
+      cowl.position.set(0, 0.11, -0.03);
+      var top = new THREE.Mesh(new THREE.SphereGeometry(0.195, 14, 8, 0, 6.283, 0, 1.05), mat(0x1c261e));
+      top.position.set(0, 0.245, -0.03);
+      top.scale.set(1.0, 0.82, 1.06);
+      var eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.019, 8, 6), mat(0x8fd14f, 0x9dff5a, 1.9));
+      eyeL.position.set(0.055, 0.115, 0.115);
+      var eyeR = eyeL.clone(); eyeR.position.x = -0.055;
+      g.add(cowl); g.add(top); g.add(eyeL); g.add(eyeR);
+    } else {
+      // guard: helmet shell and a hard vest plate
+      var shell = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 10, 0, 6.283, 0, 1.2), mat(0x3a2f4a));
+      shell.position.set(0, 0.2, 0.0);
+      shell.scale.set(1.05, 0.82, 1.1);
+      var visor = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.045, 0.03), mat(0xb0a4ff, 0xb0a4ff, 0.7));
+      visor.position.set(0, 0.2, 0.125);
+      g.add(shell); g.add(visor);
+    }
+    return g;
+  }
+
+  function makeTorso(kind) {
+    var g = new THREE.Group();
+    if (kind === 'doctor') {
+      var coat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 1.0, 14, 1, true), mat(0xe4ebed));
+      coat.position.set(0, -0.34, 0);
+      var trim = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.25, 0.035, 14, 1, true), mat(0x8b1a1a, 0x8b1a1a, 0.45));
+      trim.position.set(0, 0.14, 0);
+      g.add(coat); g.add(trim);
+    } else if (kind === 'guard') {
+      var vest = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.22), mat(0x2f2740));
+      vest.position.set(0, 0.06, 0.01);
+      var plate = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.03), mat(0xb0a4ff, 0xb0a4ff, 0.35));
+      plate.position.set(0, 0.08, 0.12);
+      g.add(vest); g.add(plate);
+    } else if (kind === 'lamp') {
+      var strap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.24), mat(0x2f5d7c));
+      strap.position.set(0, 0.06, 0.0);
+      var buckle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, 0.03), mat(0xffc94d, 0xffc94d, 0.5));
+      buckle.position.set(0, 0.06, 0.12);
+      g.add(strap); g.add(buckle);
+    } else {
+      var pack = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.3, 0.14), mat(0x1d2a1d));
+      pack.position.set(0, 0.05, -0.13);
+      var strip = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.02), mat(0x8fd14f, 0x8fd14f, 0.5));
+      strip.position.set(0, 0.14, -0.2);
+      g.add(pack); g.add(strip);
+    }
+    return g;
+  }
+
+  function attachGear(obj, kind) {
+    obj.updateMatrixWorld(true);
+    var head = findBone(obj, /head/i);
+    var chest = findBone(obj, /spine2|spine1|chest/i);
+    // bone space is in the rig's own units: compensate so props come out life-size
+    var worldK = function (bone) {
+      var v = new THREE.Vector3(); bone.getWorldScale(v);
+      return v.y > 0.0001 ? 1 / v.y : 1;
+    };
+    if (head) { var hg = makeGear(kind); hg.userData.gear = true; hg.scale.setScalar(worldK(head)); head.add(hg); }
+    if (chest) { var tg = makeTorso(kind); tg.userData.gear = true; tg.scale.setScalar(worldK(chest)); chest.add(tg); }
+  }
 
   function boneScale(obj, re, sx, sy, sz) {
     obj.traverse(function (n) {

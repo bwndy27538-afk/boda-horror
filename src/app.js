@@ -190,7 +190,7 @@
     if (!preview.scene) return;
     if (preview.model) preview.scene.remove(preview.model);
     var g = CHAR_GEAR[id] || CHAR_GEAR.lamp;
-    preview.model = World.Characters.spawn({ body: g.body || 'm', tint: g.tint || 0xffffff });
+    preview.model = World.Characters.spawn({ body: g.body || 'm', tint: g.tint || 0xffffff, gear: id });
     preview.model.rotation.y = Math.PI;
     preview.scene.add(preview.model);
     var dist = 4.35;

@@ -121,7 +121,7 @@
         ghost: { body: 'f', tint: 0xcfe0ea, opacity: 0.5, shape: 'ghost' },
         neighbour: { body: 'm', tint: 0x9c8c80, shape: 'neighbour' },
         flayed: { body: 'm', tint: 0x7c3228, shape: 'flayed' },
-        zombie: { body: i % 2 ? 'm' : 'f', tint: 0x8b9a70, shape: 'zombie' }
+        zombie: { body: 'm', tint: i % 2 ? 0x8b9a70 : 0x7d8a64, shape: 'zombie', scale: i % 2 ? 0.96 : 1.07 }
       }[r.kind];
       var mesh = World.Characters.spawn(look);
       mesh.position.set(p.x, 0, p.z);
@@ -136,7 +136,7 @@
 
     // remote player mesh
     var rc = CHARS.filter(function (c) { return c.id === this.remoteChar; }.bind(this))[0] || CHARS[1];
-    this.remoteMesh = World.Characters.spawn({ body: rc.body || 'm', tint: rc.tint || 0xffffff });
+    this.remoteMesh = World.Characters.spawn({ body: rc.body || 'm', tint: rc.tint || 0xffffff, gear: rc.id });
     this.remoteMesh.position.set(this.remote.x, 0, this.remote.z);
     this.scene.add(this.remoteMesh);
     this.remoteMesh.visible = (role !== 'solo');
@@ -962,7 +962,7 @@
       if (this.remoteMesh) {
         this.scene.remove(this.remoteMesh);
         var rc = CHARS.filter(function (c) { return c.id === self.remoteChar; })[0] || CHARS[1];
-        this.remoteMesh = World.Characters.spawn({ body: rc.body || 'm', tint: rc.tint || 0xffffff });
+        this.remoteMesh = World.Characters.spawn({ body: rc.body || 'm', tint: rc.tint || 0xffffff, gear: rc.id });
         this.scene.add(this.remoteMesh);
       }
       return;
