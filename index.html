@@ -146,6 +146,18 @@
     10%{opacity:1}
     62%{transform:scale(1.02) rotate(1deg);opacity:1}
     100%{transform:scale(1.35) rotate(-2deg);opacity:0}}
+
+  @media (max-height:460px){
+    #scr-name .card{padding:8px 10px;gap:5px}
+    #scr-name .lbl{margin:2px 0 0;font-size:10px}
+    #scr-name .char{padding:4px 3px}
+    #scr-name .char b{font-size:11px}
+    #scr-name .char span{display:none}
+    #scr-name .char .ava{width:22px;height:22px}
+    #scr-name button{padding:7px 10px;font-size:13px}
+    #scr-name input{padding:7px 10px;font-size:14px}
+    #scr-menu .card{padding:10px}
+  }
 </style>
 </head>
 <body>
@@ -176,7 +188,7 @@
     <input id="nameInput" maxlength="14" placeholder="اكتب اسمك" autocomplete="off">
     <div class="lbl">اختار شخصيتك</div>
     <div class="row" style="gap:12px;align-items:flex-start">
-      <canvas id="charPreview" width="150" height="150" style="width:110px;height:110px;border:1px solid #223037;border-radius:12px;background:#080c10;flex:0 0 auto"></canvas>
+      <canvas id="charPreview" width="150" height="150" style="width:132px;height:132px;border:1px solid #223037;border-radius:12px;background:#080c10;flex:0 0 auto"></canvas>
       <div class="chars" id="charList" style="flex:1"></div>
     </div>
     <div class="row" style="margin-top:10px">
