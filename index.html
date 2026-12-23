@@ -2465,29 +2465,41 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   };
   $('btnJoinMode').onclick = function () { show('scr-join'); $('joinStatus').textContent = ''; };
   $('btnJoinBack').onclick = function () { show('scr-lobby'); };
+  var guestEntered = false;
+  function enterRoomAsGuest(code) {
+    if (guestEntered) return;
+    guestEntered = true;
+    state.role = 'guest';
+    $('joinStatus').textContent = 'دخلت!';
+    $('roomCode').textContent = code;
+    $('roomRole').textContent = 'انت داخل غرفة';
+    $('btnStart').disabled = true;
+    $('btnStart').style.display = 'none';
+    $('mapLbl').style.display = 'none';
+    $('mapList').style.display = 'none';
+    $('roomStatus').textContent = 'مستني اللي عمل الغرفة يبدأ';
+    renderPlayers();
+    show('scr-room');
+    net.send({ t: 'hello', name: state.name, char: state.char });
+  }
   $('btnJoinGo').onclick = function () {
     var code = ($('codeInput').value || '').toUpperCase().trim();
     if (code.length < 4) { $('joinStatus').textContent = 'الكود ناقص'; return; }
     audio.resume();
+    guestEntered = false;
     $('joinStatus').textContent = 'بدور على الغرفة...';
     $('btnJoinGo').disabled = true;
     net.myName = state.name;
     net.join(code, function (err) {
       $('btnJoinGo').disabled = false;
-      if (err) { $('joinStatus').textContent = 'مفيش غرفة بالكود ده — اتأكد منه'; return; }
-      state.role = 'guest';
-      $('joinStatus').textContent = 'دخلت!';
-      $('roomCode').textContent = code;
-      $('roomRole').textContent = 'انت داخل غرفة';
-      $('btnStart').disabled = true;
-      $('btnStart').style.display = 'none';
-      $('mapLbl').style.display = 'none';
-      $('mapList').style.display = 'none';
-      $('roomStatus').textContent = 'مستني اللي عمل الغرفة يبدأ';
-      renderPlayers();
-      show('scr-room');
-      net.send({ t: 'hello', name: state.name, char: state.char });
+      if (err && !net.connected) { $('joinStatus').textContent = 'مفيش غرفة بالكود ده — اتأكد منه'; return; }
+      enterRoomAsGuest(code);
     });
+    // safety net: the transport can report a late or duplicate open; watch the flag
+    var poll = setInterval(function () {
+      if (net.connected) { clearInterval(poll); enterRoomAsGuest(code); }
+    }, 400);
+    setTimeout(function () { clearInterval(poll); }, 25000);
   };
   $('btnCopyCode').onclick = function () {
     var code = $('roomCode').textContent;
