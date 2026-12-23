@@ -441,10 +441,31 @@
 
   /* ---------------- loop ---------------- */
   var loopRunning = false;
+  // adaptive resolution: hold the frame rate by scaling the drawing buffer, never the CSS size
+  var perf = { frames: 0, acc: 0, scale: 1, max: 1, min: 0.55, cooldown: 0 };
+  function tuneResolution(dt) {
+    perf.frames++; perf.acc += dt;
+    if (perf.acc < 1.0) return;
+    var fps = perf.frames / perf.acc;
+    perf.frames = 0; perf.acc = 0;
+    if (perf.cooldown > 0) { perf.cooldown--; return; }
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    if (fps < 28 && perf.scale > perf.min) {
+      perf.scale = Math.max(perf.min, perf.scale - 0.12);
+      renderer.setPixelRatio(dpr * perf.scale);
+      onResize(); perf.cooldown = 2;
+    } else if (fps > 52 && perf.scale < perf.max) {
+      perf.scale = Math.min(perf.max, perf.scale + 0.08);
+      renderer.setPixelRatio(dpr * perf.scale);
+      onResize(); perf.cooldown = 3;
+    }
+  }
+
   function loop(t) {
     requestAnimationFrame(loop);
     var dt = Math.min(0.06, (t - lastT) / 1000) || 0.016;
     lastT = t;
+    tuneResolution(dt);
     if (!game) return;
     try {
       game.update(dt);
