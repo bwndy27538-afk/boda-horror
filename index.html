@@ -130,6 +130,11 @@
     h1.logo{font-size:22px}
     .sub{margin:2px 0 6px;font-size:11px}
   }
+
+  .room-card{display:grid;grid-template-columns:1fr 1fr;grid-template-areas:"left right" "bottom bottom";
+    gap:6px 12px;width:min(760px,96vw);align-items:start}
+  .room-left{grid-area:left}.room-right{grid-area:right}.room-bottom{grid-area:bottom}
+  @media (max-width:620px){.room-card{grid-template-columns:1fr;grid-template-areas:"left" "right" "bottom"}}
 </style>
 </head>
 <body>
@@ -196,26 +201,32 @@
 
 <!-- ROOM -->
 <div class="screen" id="scr-room">
-  <div class="card col">
-    <div class="row" style="justify-content:space-between">
-      <b style="font-size:16px">الغرفة</b>
-      <span class="badge" id="roomRole"></span>
+  <div class="card room-card">
+    <div class="room-left col">
+      <div class="row" style="justify-content:space-between">
+        <b style="font-size:15px">الغرفة</b>
+        <span class="badge" id="roomRole"></span>
+      </div>
+      <div class="lbl">كود الغرفة — ابعته لصاحبك</div>
+      <div class="code" id="roomCode">-----</div>
+      <div class="row">
+        <button class="ghost" id="btnCopyCode" style="flex:1">انسخ الكود</button>
+        <button class="ghost" id="btnShareCode" style="flex:1">ابعته</button>
+      </div>
+      <div class="lbl">اللاعبين</div>
+      <div class="players" id="roomPlayers"></div>
     </div>
-    <div class="lbl">كود الغرفة — ابعته لصاحبك</div>
-    <div class="code" id="roomCode">-----</div>
-    <div class="row">
-      <button class="ghost" id="btnCopyCode" style="flex:1">انسخ الكود</button>
-      <button class="ghost" id="btnShareCode" style="flex:1">ابعته</button>
+    <div class="room-right col">
+      <div class="lbl" id="mapLbl">الخريطة (اللي عمل الغرفة يختار)</div>
+      <div class="maps" id="mapList"></div>
     </div>
-    <div class="lbl">اللاعبين</div>
-    <div class="players" id="roomPlayers"></div>
-    <div class="lbl" id="mapLbl">الخريطة (اللي عمل الغرفة يختار)</div>
-    <div class="maps" id="mapList"></div>
-    <div class="row" style="margin-top:10px">
-      <button class="ghost" id="btnRoomLeave">خروج</button>
-      <button class="primary" id="btnStart" style="flex:1">ابدأ اللعبة</button>
+    <div class="room-bottom">
+      <div class="row">
+        <button class="ghost" id="btnRoomLeave">خروج</button>
+        <button class="primary" id="btnStart" style="flex:1">ابدأ اللعبة</button>
+      </div>
+      <div class="hint" id="roomStatus">مستنيين صاحبك يدخل بالكود...</div>
     </div>
-    <div class="hint" id="roomStatus">مستنيين صاحبك يدخل بالكود...</div>
   </div>
 </div>
 
