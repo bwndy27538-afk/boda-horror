@@ -4,10 +4,10 @@
   var THREE = root.THREE;
 
   var CHARS = [
-    { id: 'lamp', name: 'الفانوس', desc: 'كشاف أقوى وبطارية أطول', cloth: 0x2f5d7c, accent: 0xffc94d, skin: 0xd9b79a, tint: 0xa8c8ff, battery: 1.4, speed: 1.0, sanity: 1.0, hp: 1 },
-    { id: 'doctor', name: 'الدكتور', desc: 'أعصابه هادية: السانيتي بتقل أبطأ', cloth: 0xcfd6d8, accent: 0x8b1a1a, skin: 0xd2ab8c, tint: 0xf0f4f2, battery: 1.0, speed: 1.0, sanity: 0.6, hp: 1 },
-    { id: 'runner', name: 'الهربان', desc: 'أسرع واحد في الجري', cloth: 0x2b3b2b, accent: 0x8fd14f, skin: 0xc79a72, tint: 0xb9e08a, battery: 0.9, speed: 1.16, sanity: 1.0, hp: 1 },
-    { id: 'guard', name: 'الحارس', desc: 'بيستحمل ضربة زيادة', cloth: 0x3a2f4a, accent: 0xb0a4ff, skin: 0xa9784f, tint: 0xc9bcff, battery: 1.0, speed: 0.96, sanity: 1.1, hp: 2 }
+    { id: 'lamp', body: 'm', name: 'الفانوس', desc: 'كشاف أقوى وبطارية أطول', cloth: 0x2f5d7c, accent: 0xffc94d, skin: 0xd9b79a, tint: 0xa8c8ff, battery: 1.4, speed: 1.0, sanity: 1.0, hp: 1 },
+    { id: 'doctor', body: 'm', name: 'الدكتور', desc: 'أعصابه هادية: السانيتي بتقل أبطأ', cloth: 0xcfd6d8, accent: 0x8b1a1a, skin: 0xd2ab8c, tint: 0xf0f4f2, battery: 1.0, speed: 1.0, sanity: 0.6, hp: 1 },
+    { id: 'runner', body: 'm', name: 'الهربان', desc: 'أسرع واحد في الجري', cloth: 0x2b3b2b, accent: 0x8fd14f, skin: 0xc79a72, tint: 0xb9e08a, battery: 0.9, speed: 1.16, sanity: 1.0, hp: 1 },
+    { id: 'guard', body: 'm', name: 'الحارس', desc: 'بيستحمل ضربة زيادة', cloth: 0x3a2f4a, accent: 0xb0a4ff, skin: 0xa9784f, tint: 0xc9bcff, battery: 1.0, speed: 0.96, sanity: 1.1, hp: 2 }
   ];
 
 
@@ -118,10 +118,10 @@
     roster.forEach(function (r, i) {
       var p = self.level.c2w(r.cell);
       var look = {
-        ghost: { tint: 0xcfe0ea, opacity: 0.55 },
-        neighbour: { tint: 0x8d8078 },
-        flayed: { tint: 0x6e2a22 },
-        zombie: { tint: 0x7b8a63 }
+        ghost: { body: 'f', tint: 0xcfe0ea, opacity: 0.5, shape: 'ghost' },
+        neighbour: { body: 'm', tint: 0x9c8c80, shape: 'neighbour' },
+        flayed: { body: 'm', tint: 0x7c3228, shape: 'flayed' },
+        zombie: { body: i % 2 ? 'm' : 'f', tint: 0x8b9a70, shape: 'zombie' }
       }[r.kind];
       var mesh = World.Characters.spawn(look);
       mesh.position.set(p.x, 0, p.z);
@@ -136,7 +136,7 @@
 
     // remote player mesh
     var rc = CHARS.filter(function (c) { return c.id === this.remoteChar; }.bind(this))[0] || CHARS[1];
-    this.remoteMesh = World.Characters.spawn({ tint: rc.tint || 0xffffff });
+    this.remoteMesh = World.Characters.spawn({ body: rc.body || 'm', tint: rc.tint || 0xffffff });
     this.remoteMesh.position.set(this.remote.x, 0, this.remote.z);
     this.scene.add(this.remoteMesh);
     this.remoteMesh.visible = (role !== 'solo');
@@ -906,7 +906,7 @@
       if (this.remoteMesh) {
         this.scene.remove(this.remoteMesh);
         var rc = CHARS.filter(function (c) { return c.id === self.remoteChar; })[0] || CHARS[1];
-        this.remoteMesh = World.Characters.spawn({ tint: rc.tint || 0xffffff });
+        this.remoteMesh = World.Characters.spawn({ body: rc.body || 'm', tint: rc.tint || 0xffffff });
         this.scene.add(this.remoteMesh);
       }
       return;

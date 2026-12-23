@@ -158,10 +158,10 @@
 
   /* ---------------- 3D character preview ---------------- */
   var CHAR_GEAR = {
-    lamp: { cloth: 0x2f5d7c, accent: 0xffc94d, skin: 0xd9b79a, coat: true, hat: true },
-    doctor: { cloth: 0xd8dfe2, accent: 0x8b1a1a, skin: 0xd2ab8c, mask: true },
-    runner: { cloth: 0x2b3b2b, accent: 0x8fd14f, skin: 0xc79a72, hood: true },
-    guard: { cloth: 0x3a2f4a, accent: 0xb0a4ff, skin: 0xa9784f, vest: true, helmetLamp: true }
+    lamp: { body: 'm', tint: 0xbcd2e8, cloth: 0x2f5d7c, accent: 0xffc94d, skin: 0xd9b79a, coat: true, hat: true },
+    doctor: { body: 'm', tint: 0xf0f4f2, cloth: 0xd8dfe2, accent: 0x8b1a1a, skin: 0xd2ab8c, mask: true },
+    runner: { body: 'm', tint: 0xb9e08a, cloth: 0x2b3b2b, accent: 0x8fd14f, skin: 0xc79a72, hood: true },
+    guard: { body: 'm', tint: 0xc9bcff, cloth: 0x3a2f4a, accent: 0xb0a4ff, skin: 0xa9784f, vest: true, helmetLamp: true }
   };
   var preview = { renderer: null, scene: null, cam: null, model: null, on: false, t: 0 };
 
@@ -173,7 +173,7 @@
     preview.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     preview.renderer.setSize(150, 150, false);
     preview.scene = new THREE.Scene();
-    preview.cam = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
+    preview.cam = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
     preview.cam.position.set(0.4, 1.25, 3.0);
     preview.cam.lookAt(0, 0.95, 0);
     preview.scene.add(new THREE.AmbientLight(0x9fb4c6, 4.2));
@@ -190,12 +190,12 @@
     if (!preview.scene) return;
     if (preview.model) preview.scene.remove(preview.model);
     var g = CHAR_GEAR[id] || CHAR_GEAR.lamp;
-    preview.model = World.Characters.spawn({ tint: g.tint || 0xffffff });
+    preview.model = World.Characters.spawn({ body: g.body || 'm', tint: g.tint || 0xffffff });
+    preview.model.rotation.y = Math.PI;
     preview.scene.add(preview.model);
-    var h = 1.72;
-    var dist = 3.15;
-    preview.cam.position.set(0.34, 1.18, dist);
-    preview.cam.lookAt(0, 0.86, 0);
+    var dist = 4.35;
+    preview.cam.position.set(0.42, 1.12, dist);
+    preview.cam.lookAt(0, 0.92, 0);
     preview.cam.updateProjectionMatrix();
   }
 
@@ -208,7 +208,7 @@
     previewLast = now;
     preview.t += 0.012;
     if (preview.model) {
-      preview.model.rotation.y = Math.sin(preview.t) * 0.9;
+      preview.model.rotation.y = Math.PI + Math.sin(preview.t) * 0.75;
       if (preview.model.userData.mixer) preview.model.userData.mixer.update(dt);
     }
     preview.renderer.render(preview.scene, preview.cam);
@@ -442,11 +442,18 @@
   /* ---------------- loop ---------------- */
   var loopRunning = false;
   // adaptive resolution: hold the frame rate by scaling the drawing buffer, never the CSS size
-  var perf = { frames: 0, acc: 0, scale: 1, max: 1, min: 0.55, cooldown: 0 };
+  var perf = { frames: 0, acc: 0, scale: 1, max: 1, min: 0.55, cooldown: 0, fps: 0 };
+  var fpsEl = null;
+  if (/[?&]fps=1/.test(location.search)) {
+    fpsEl = document.createElement('div');
+    fpsEl.style.cssText = 'position:fixed;top:3px;left:50%;transform:translateX(-50%);z-index:99999;font:11px/1.35 ui-monospace,monospace;color:#9fe8b0;background:rgba(0,0,0,.72);padding:2px 7px;border-radius:5px;pointer-events:none;white-space:pre';
+    document.body.appendChild(fpsEl);
+  }
   function tuneResolution(dt) {
     perf.frames++; perf.acc += dt;
     if (perf.acc < 1.0) return;
     var fps = perf.frames / perf.acc;
+    perf.fps = fps;
     perf.frames = 0; perf.acc = 0;
     if (perf.cooldown > 0) { perf.cooldown--; return; }
     var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -475,6 +482,11 @@
     } catch (e) {
       errors.push(String(e && e.stack || e));
       console.error(e);
+    }
+    if (fpsEl) {
+      var info = renderer.info.render;
+      fpsEl.textContent = 'fps ' + perf.fps.toFixed(1) + '  scale ' + perf.scale.toFixed(2) +
+        '  calls ' + info.calls + '  tris ' + (info.triangles / 1000).toFixed(1) + 'k';
     }
     $('netInfo').textContent = (net.connected ? 'متصل · ' + (net.pingMs || 0) + 'ms' : (net.role === 'host' ? 'غرفة ' + (net.code || '') : ''));
   }
@@ -656,5 +668,5 @@
   audio.setMaster(state.settings.vol / 100);
   $('nameInput').value = state.name || '';
   window.__previewDbg = function(){ try { var m=preview.model; m.updateMatrixWorld(true); var b=new THREE.Box3().setFromObject(m); return {cam:preview.cam.position.toArray().map(function(v){return +v.toFixed(2)}), min:b.min.toArray().map(function(v){return +v.toFixed(2)}), max:b.max.toArray().map(function(v){return +v.toFixed(2)}), modelPos:m.position.toArray().map(function(v){return +v.toFixed(2)})}; } catch(e){ return {err:String(e)}; } };
-  window.__horror = { game: function () { return game; }, net: net, errors: errors, state: state, beginMatch: beginMatch };
+  window.__horror = { game: function () { return game; }, net: net, errors: errors, state: state, beginMatch: beginMatch, World: World, preview: preview };
 })(window);

@@ -288,38 +288,50 @@
 
   /* ---------------- realistic characters (Mixamo rig via glTF) ---------------- */
   var Characters = {
-    base: null, clips: {}, ready: false, loading: false,
+    bodies: {}, clips: {}, base: null, ready: false, loading: false,
     load: function (cb) {
       if (this.ready) { cb && cb(); return; }
       if (this.loading) { this._cb = cb; return; }
       this.loading = true;
       var self = this;
       var loader = new root.GLTFLoader();
-      loader.load('assets/soldier.glb', function (gltf) {
-        self.base = gltf.scene;
-        self.base.updateMatrixWorld(true);
-        // scale by the head bone: a skinned mesh bounding box is unreliable in bind pose
-        var headY = 0;
-        self.base.traverse(function (n) {
-          if (n.isBone && /head/i.test(n.name) && !/top|end|eye|jaw/i.test(n.name)) {
-            var v = new THREE.Vector3();
-            n.getWorldPosition(v);
-            if (v.y > headY) headY = v.y;
-          }
+      var files = { m: 'assets/soldier.glb', f: 'assets/michelle.glb' };
+      var pending = Object.keys(files).length;
+      Object.keys(files).forEach(function (key) {
+        loader.load(files[key], function (gltf) {
+          var base = gltf.scene;
+          base.updateMatrixWorld(true);
+          // scale by the head bone: a skinned mesh bounding box is unreliable in bind pose
+          // normalise by the skeleton's own height: works for any rig, whatever its units
+          var topY = 0;
+          base.traverse(function (n) {
+            if (!n.isBone) return;
+            var v = new THREE.Vector3(); n.getWorldPosition(v);
+            if (v.y > topY) topY = v.y;
+          });
+          if (topY > 0.05) base.scale.multiplyScalar(1.72 / topY);
+          base.traverse(function (n) { if (n.isMesh) { n.frustumCulled = false; n.castShadow = false; } });
+          self.bodies[key] = { scene: base, clips: gltf.animations };
+          gltf.animations.forEach(function (c) { self.clips[c.name] = c; });
+          if (--pending === 0) self._done(cb);
+        }, undefined, function (e) {
+          console.warn('character load failed', files[key], e);
+          if (--pending === 0) self._done(cb, e);
         });
-        if (headY > 0.05) self.base.scale.multiplyScalar(1.72 / headY);
-        self.headY = 1.72;
-        gltf.animations.forEach(function (c) { self.clips[c.name] = c; });
-        self.base.traverse(function (n) { if (n.isMesh) { n.frustumCulled = false; n.castShadow = false; } });
-        self.ready = true; self.loading = false;
-        if (self._cb) self._cb();
-        cb && cb();
-      }, undefined, function (e) { console.warn('character load failed', e); self.loading = false; cb && cb(e); });
+      });
+    },
+    _done: function (cb, err) {
+      this.ready = !!(this.bodies.m || this.bodies.f);
+      this.base = (this.bodies.m || this.bodies.f || {}).scene || null;
+      this.loading = false;
+      if (this._cb) this._cb(err);
+      cb && cb(err);
     },
     spawn: function (opts) {
       opts = opts || {};
-      if (!this.ready) return buildHumanoid({ cloth: opts.cloth, accent: opts.accent, skin: opts.skin });
-      var obj = root.SkeletonUtils.clone(this.base);
+      var bod = this.bodies[opts.body] || this.bodies.m || this.bodies.f;
+      if (!bod) return buildHumanoid({ cloth: opts.cloth, accent: opts.accent, skin: opts.skin });
+      var obj = root.SkeletonUtils.clone(bod.scene);
       var tint = new THREE.Color(opts.tint !== undefined ? opts.tint : 0xffffff);
       obj.traverse(function (n) {
         if (!n.isMesh) return;
@@ -328,21 +340,24 @@
         if (opts.opacity !== undefined) { n.material.transparent = true; n.material.opacity = opts.opacity; n.material.depthWrite = false; }
         if (opts.emissive) { n.material.emissive = new THREE.Color(opts.emissive); n.material.emissiveIntensity = 0.25; }
       });
+      // our own creature proportions, built on the real skeleton (bone scale survives the animation)
+      if (opts.shape) applyShape(obj, opts.shape);
       var mixer = new THREE.AnimationMixer(obj);
       var acts = {};
       ['Idle', 'Walk', 'Run'].forEach(function (name) {
         if (this.clips[name]) { acts[name.toLowerCase()] = mixer.clipAction(this.clips[name]); }
       }, this);
       if (acts.idle) acts.idle.play();
-      // feet on the ground: the rig's origin sits at hip height
+      // feet on the ground: pose the rig once first, then measure (bind pose lies about height)
+      mixer.update(0);
       obj.updateMatrixWorld(true);
-      var lowest = 0;
+      var lowest = 1e9;
       obj.traverse(function (n) {
-        if (n.isBone && /foot|toe/i.test(n.name)) {
-          var v = new THREE.Vector3(); n.getWorldPosition(v);
-          if (v.y < lowest) lowest = v.y;
-        }
+        if (!n.isBone) return;
+        var v = new THREE.Vector3(); n.getWorldPosition(v);
+        if (v.y < lowest) lowest = v.y;
       });
+      if (lowest === 1e9) lowest = 0;
       obj.position.y -= lowest;
       var holder = new THREE.Group();
       holder.add(obj);
@@ -365,6 +380,33 @@
       acts[want].timeScale = timeScale || 1;
     }
   };
+
+  function boneScale(obj, re, sx, sy, sz) {
+    obj.traverse(function (n) {
+      if (n.isBone && re.test(n.name)) { n.scale.x *= sx; n.scale.y *= sy; n.scale.z *= sz; }
+    });
+  }
+
+  // creature silhouettes: proportions on the real rig, not new hand-built meshes
+  function applyShape(obj, shape) {
+    if (shape === 'flayed') {
+      boneScale(obj, /(Left|Right)(Arm|ForeArm|Hand)/i, 0.95, 1.45, 0.95);
+      boneScale(obj, /(Left|Right)UpLeg/i, 0.88, 1.0, 0.88);
+      boneScale(obj, /Spine|Chest|Hips/i, 0.86, 1.06, 0.86);
+      boneScale(obj, /RightLeg|RightFoot/i, 0.88, 0.78, 0.88); // short right leg: the drag
+      obj.rotation.x = 0.16; obj.rotation.z = 0.11;
+      obj.position.y -= 0.05;
+    } else if (shape === 'zombie') {
+      boneScale(obj, /(Left|Right)(Arm|ForeArm)/i, 1.0, 1.14, 1.0);
+      boneScale(obj, /Spine|Chest|Hips/i, 0.9, 1.0, 0.9);
+      obj.rotation.x = 0.11; obj.rotation.z = -0.07;
+    } else if (shape === 'neighbour') {
+      obj.scale.multiplyScalar(1.07);
+      obj.rotation.x = 0.05;
+    } else if (shape === 'ghost') {
+      boneScale(obj, /(Left|Right)(Arm|ForeArm|Hand)/i, 0.9, 1.28, 0.9);
+    }
+  }
 
   /* ---------------- world build ---------------- */
   function buildLevel(mapDef, seed) {
